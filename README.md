@@ -8,6 +8,9 @@ DungeonQuestGuide ist eigenständig und braucht DungeonJournal nicht. Beide lauf
 
 ## Funktionen
 
+- **Alle Dungeons inklusive der neuen von WoW Forever** (z. B. Hall of Thanes, Ruins of Lordaeron,
+  Excavation Site: Wetlands, City of Dalaran, The Drowned City, Krol'dok Stronghold, Alcaz Prison,
+  Blackmaw Hold).
 - **Liste pro Dungeon**: alle Quests des Dungeons, sortiert nach „jetzt abholbar“, „im Questlog“,
   „Vorquest fehlt“ und „Stufe zu niedrig“. Erledigte und für deine Fraktion, Rasse oder Klasse
   unpassende Quests werden ausgeblendet.
@@ -21,8 +24,10 @@ DungeonQuestGuide ist eigenständig und braucht DungeonJournal nicht. Beide lauf
 - **Hinweis in der Nähe:** kommst du an einem Questgeber für einen Dungeon deiner Stufe
   (oder den angepinnten) vorbei, gibt es eine Raidwarnung und einen Chat-Hinweis (Standard: 40 m).
 - **Route durch alle Quests:** Start (oder der Button „Route starten“) führt dich Station für Station
-  durch alle Abholungen eines Dungeons und durch fällige Abgaben von Vorquests, am Ende zum
-  Dungeon-Eingang. Die Reihenfolge ist auf kurze Wege optimiert (Weltkoordinaten, nächster Nachbar
+  durch alle Abholungen eines Dungeons, die Questziele von Quests im Log (Gegner, Gegenstände,
+  Orte – jeweils das nächstgelegene Gebiet) und fällige Abgaben von Vorquests, am Ende zum
+  Dungeon-Eingang. Brauchen Dungeon-Quests mehrere Vorquests, kommen alle gleichzeitig annehmbaren
+  aus allen Zweigen der Questreihe auf die Route. Die Reihenfolge ist auf kurze Wege optimiert (Weltkoordinaten, nächster Nachbar
   plus 2-opt, Kontinentwechsel werden bestraft). Nach jeder angenommenen oder abgegebenen Quest
   wird neu geplant, so dass Questreihen automatisch weitergehen. Der Wegpunkt springt selbst zur
   nächsten Station, der Tracker zeigt die Stationen der Reihe nach. Betrittst du den Dungeon, endet die Route.
@@ -93,8 +98,13 @@ git clone --depth 1 https://github.com/Questie/QuestieDB /tmp/QuestieDB
 python3 -I tools/extract.py /tmp/QuestieDB DungeonQuestGuide/Data.lua
 ```
 
+Das Skript wendet dabei die statischen Forever-Korrekturen von QuestieDB an
+(legacy → generated delta-base → traces → authored fixes), ohne Code aus QuestieDB auszuführen:
+die Korrekturtabellen werden nur als Daten gelesen. Nicht angewendet werden die
+fraktionsabhängigen Dynamic-Traces.
+
 Ausgewählt werden alle Quests, die QuestieDB einem Dungeon oder Raid zuordnet, plus alle
-Vorquests dieser Quests.
+Vorquests dieser Quests, samt Fundorten ihrer Questziele.
 
 ## Lizenz
 

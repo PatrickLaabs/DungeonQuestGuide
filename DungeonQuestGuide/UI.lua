@@ -32,7 +32,17 @@ local function LevelText(q)
 end
 
 -- Zeile 2: was ist jetzt zu tun?
+local StepTextMain
 local function StepText(e)
+	local t = StepTextMain(e)
+	local extra = e.steps and #e.steps - 1 or 0
+	if extra > 0 and not e.ignored then
+		t = t .. string.format(T(" |cff9d9d9d(+%d weitere)|r", " |cff9d9d9d(+%d more)|r"), extra)
+	end
+	return t
+end
+
+function StepTextMain(e)
 	local step, st = e.step, e.stepState
 	local q = ns.Quests[step]
 	if e.ignored then return T("Abgehakt – X zum Zurückholen", "Checked off – X to restore") end

@@ -146,6 +146,55 @@ function ns.PlaceText(r)
 end
 
 ------------------------------------------------------------------------
+-- Questziele (wo Gegner, Gegenstände, Orte für eine Quest zu finden sind)
+------------------------------------------------------------------------
+
+local function ObjectiveName(o)
+	local kind, id = o[1], o[2]
+	if kind == "n" then return EntityName(ns.NPCs[id]) end
+	if kind == "o" then return EntityName(ns.Objects[id]) end
+	if kind == "i" then return EntityName(ns.Items[id]) end
+	return id -- "t": Text
+end
+
+local function ObjectiveVerb(kind)
+	if kind == "n" then return isDE and "Töten/Ansprechen: " or "Kill/Talk: " end
+	if kind == "o" then return isDE and "Benutzen: " or "Use: " end
+	if kind == "i" then return isDE and "Besorgen: " or "Collect: " end
+	return isDE and "Ort: " or "Location: "
+end
+
+-- Ist dieses Ziel laut Questlog schon erfüllt? Abgleich über den Namen im Zieltext.
+local function ObjectiveFinished(qid, name, list)
+	if not list or not name then return false end
+	for _, o in ipairs(list) do
+		if type(o.text) == "string" and o.text:find(name, 1, true) then return o.finished and true or false end
+	end
+	return false
+end
+
+-- Offene Ziele einer Quest im Log: Liste von {key, name, spots}
+function ns.OpenObjectives(qid)
+	local q = ns.Quests[qid]
+	local out = {}
+	if not q or not q.obj then return out end
+	local list = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(qid)
+	for i, o in ipairs(q.obj) do
+		local spotKey = o[1] == "t" and ("t" .. qid) or (o[1] .. o[2])
+		local spots = ns.Spots[spotKey]
+		local name = ObjectiveName(o)
+		local en = o[1] == "n" and ns.NPCs[o[2]] and ns.NPCs[o[2]][1]
+			or o[1] == "i" and ns.Items[o[2]] and ns.Items[o[2]][1]
+			or o[1] == "o" and ns.Objects[o[2]] and ns.Objects[o[2]][1] or nil
+		local done = ObjectiveFinished(qid, name, list) or (en and ObjectiveFinished(qid, en, list))
+		if spots and not done then
+			out[#out + 1] = { key = "obj:" .. qid .. ":" .. i, name = ObjectiveVerb(o[1]) .. name, spots = spots }
+		end
+	end
+	return out
+end
+
+------------------------------------------------------------------------
 -- Quest-Status
 ------------------------------------------------------------------------
 
@@ -173,8 +222,10 @@ ns.InLog = InLog
 
 local function Eligible(q)
 	if q.fa and q.fa ~= player.faction then return false end
-	if q.rm and player.race and player.race <= 31 and band(q.rm, 2 ^ (player.race - 1)) == 0 then
-		return false
+	if q.rm and player.race then
+		local ok = false
+		for _, r in ipairs(q.rm) do if r == player.race then ok = true break end end
+		if not ok then return false end
 	end
 	if q.cm and player.class and band(q.cm, 2 ^ (player.class - 1)) == 0 then return false end
 	return true
@@ -262,6 +313,50 @@ function ns.NextStep(id, depth)
 	return fallback, fallbackState
 end
 
+-- Alle Schritte, die du für diese Quest jetzt erledigen kannst, aus allen
+-- Zweigen der Questreihe (bei "eine von mehreren" nur ein Zweig).
+-- Liefert Liste von {id, state}.
+function ns.NextSteps(id)
+	local out, seen = {}, {}
+	local function collect(qid, depth, into)
+		if seen[qid] or depth > 25 then return end
+		seen[qid] = true
+		local s = Status(qid)
+		if s == "available" or s == "active" or s == "level" then
+			into[#into + 1] = { qid, s }
+			return
+		end
+		if s ~= "prereq" then return end
+		local q = ns.Quests[qid]
+		for _, p in ipairs(q.pre or {}) do
+			if not IsDone(p) then collect(p, depth + 1, into) end
+		end
+		if q.pre1 then
+			local anyDone = false
+			for _, p in ipairs(q.pre1) do if IsDone(p) then anyDone = true break end end
+			if not anyDone then
+				-- den Zweig nehmen, in dem du am weitesten bist bzw. sofort weitermachen kannst
+				local best, bestScore
+				for _, p in ipairs(q.pre1) do
+					local tmp = {}
+					local saved = {}
+					for k in pairs(seen) do saved[k] = true end
+					collect(p, depth + 1, tmp)
+					local score = 0
+					for _, st in ipairs(tmp) do
+						score = math.max(score, st[2] == "active" and 3 or st[2] == "available" and 2 or 1)
+					end
+					if #tmp > 0 and (not bestScore or score > bestScore) then best, bestScore = tmp, score end
+					seen = saved
+				end
+				for _, st in ipairs(best or {}) do into[#into + 1] = st end
+			end
+		end
+	end
+	collect(id, 0, out)
+	return out
+end
+
 -- Questreihe bis zu dieser Quest (älteste zuerst)
 function ns.Chain(id)
 	local out, seen = {}, {}
@@ -305,8 +400,14 @@ function ns.Entries(aid)
 		if q.dg == aid then
 			local s = Status(id)
 			if s ~= "done" and s ~= "hidden" then
-				local step, st = ns.NextStep(id)
-				local e = { id = id, state = s, step = step or id, stepState = st or s,
+				local steps = ns.NextSteps(id)
+				-- Hauptschritt für die Anzeige: annehmbar > im Log > Stufe
+				local step, st, best = nil, nil, 9
+				for _, x in ipairs(steps) do
+					local r = (x[2] == "available" and 1) or (x[2] == "active" and 2) or 3
+					if r < best then step, st, best = x[1], x[2], r end
+				end
+				local e = { id = id, state = s, step = step or id, stepState = st or s, steps = steps,
 					ignored = ns.db.ignored[id] and true or false }
 				-- Für die Sortierung zählt, was du jetzt tun kannst
 				e.rank = (e.ignored and 10 or 0) + (ORDER[e.stepState] or 5)

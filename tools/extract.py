@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from luaparse import parse_return_block, as_list, Parser  # noqa: E402
+import corrections  # noqa: E402
 
 QDB = sys.argv[1]
 OUT = sys.argv[2]
@@ -29,6 +30,16 @@ quests = load('data/Forever/foreverQuestDB.lua', 'questData = [[return')
 npcs = load('data/Forever/foreverNpcDB.lua', 'npcData = [[return')
 objects = load('data/Forever/foreverObjectDB.lua', 'objectData = [[return')
 items = load('data/Forever/foreverItemDB.lua', 'itemData = [[return')
+
+print('applying Forever corrections …', file=sys.stderr)
+for kind, rows, fname, block in (
+        ('quest', quests, 'foreverQuestDB.lua', 'QuestieDB.questKeys'),
+        ('npc', npcs, 'foreverNpcDB.lua', 'QuestieDB.npcKeys'),
+        ('object', objects, 'foreverObjectDB.lua', 'QuestieDB.objectKeys'),
+        ('item', items, 'foreverItemDB.lua', 'QuestieDB.itemKeys')):
+    kidx = corrections.key_index(read('data/Forever/' + fname), block)
+    st = corrections.apply(QDB, kind, rows, kidx)
+    print('  %s: %s' % (kind, ', '.join('%s=%d' % (os.path.basename(k), v) for k, v in st.items())), file=sys.stderr)
 area2map = load('support/Forever/Zones/areaIdToUiMapId.lua', 'areaIdToUiMapId = [[return')
 sub2parent = load('support/Forever/Zones/subZoneToParentZone.lua', 'subZoneToParentZone = [[return')
 
@@ -98,23 +109,36 @@ while frontier:
             frontier.append(p)
 
 
+RACE_OF_BIT = {1: 1, 2: 2, 4: 3, 8: 4, 16: 5, 32: 6, 64: 7, 128: 8, 256: 9, 512: 10, 1024: 11,
+               2 ** 32: 95, 2 ** 33: 96}
+ALLY_RACES = {1, 3, 4, 7, 11, 95}
+HORDE_RACES = {2, 5, 6, 8, 9, 10, 96}
+FOREVER_ALLY = {1, 3, 4, 7, 95}
+FOREVER_HORDE = {2, 5, 6, 8, 96}
+
+
+def races_of(mask):
+    mask = int(mask or 0)
+    return {r for b, r in RACE_OF_BIT.items() if mask & b}
+
+
 def faction_of(mask):
-    if not mask:
+    rs = races_of(mask)
+    if not rs:
         return None
-    low = int(mask) & 0xFFFFFFFF
-    ally = 1 | 4 | 8 | 64 | 1024
-    horde = 2 | 16 | 32 | 128 | 512
-    a, h = bool(low & ally), bool(low & horde)
-    if a and not h:
+    if rs <= ALLY_RACES:
         return 'A'
-    if h and not a:
+    if rs <= HORDE_RACES:
         return 'H'
     return None
 
 
-def is_full_faction(mask):
-    low = int(mask) & 0xFFFFFFFF
-    return low in (77, 178, 1101, 690, 0, 255, 1791)
+def race_list(mask):
+    """Race IDs if the quest is limited to some races of a faction, else None."""
+    rs = races_of(mask)
+    if not rs or rs >= FOREVER_ALLY or rs >= FOREVER_HORDE or rs >= FOREVER_ALLY | FOREVER_HORDE:
+        return None
+    return sorted(rs)
 
 
 def place(spawns):
@@ -173,6 +197,108 @@ def add_item(iid):
     return True
 
 
+# --- objective spots ---------------------------------------------------------
+OBJECTIVES, TRIGGER = 10, 9
+I_NPCDROPS, I_OBJDROPS = 2, 3
+spots_out = {}  # key -> [(m, x, y), ...]
+
+
+def raw_points(spawns):
+    pts = []
+    for aid, coords in (spawns or {}).items():
+        if aid in dungeon_of_area:
+            continue
+        m = area2map.get(aid) or area2map.get(sub2parent.get(aid, aid))
+        if not m:
+            continue
+        for c in (as_list(coords) or []):
+            c = as_list(c)
+            if c and c[0] is not None and c[0] >= 0 and c[1] is not None:
+                pts.append((m, c[0], c[1]))
+    return pts
+
+
+def clusters(pts, maxn=3, radius=6.0):
+    """Centres of the densest spawn groups (at most one per map, up to maxn maps)."""
+    by_map = {}
+    for m, x, y in pts:
+        by_map.setdefault(m, []).append((x, y))
+    out = []
+    for m, ps in by_map.items():
+        best, bestn = None, -1
+        for (x, y) in ps:
+            near = [(a, b) for (a, b) in ps if (a - x) ** 2 + (b - y) ** 2 <= radius * radius]
+            if len(near) > bestn:
+                bestn = len(near)
+                best = (sum(a for a, _ in near) / len(near), sum(b for _, b in near) / len(near))
+        out.append((bestn, m, round(best[0], 1), round(best[1], 1)))
+    out.sort(reverse=True)
+    return [(m, x, y) for _, m, x, y in out[:maxn]]
+
+
+def npc_points(nid):
+    return raw_points(field(as_list(npcs[nid]), N_SPAWNS)) if nid in npcs else []
+
+
+def obj_points(oid):
+    return raw_points(field(as_list(objects[oid]), O_SPAWNS)) if oid in objects else []
+
+
+def add_spots(key, pts):
+    c = clusters(pts)
+    if c:
+        spots_out[key] = c
+        return True
+    return False
+
+
+def objectives_of(qid, row):
+    out = []
+    obj = as_list(field(row, OBJECTIVES)) or []
+    for o in as_list(obj[0] if len(obj) > 0 else None) or []:
+        o = as_list(o)
+        nid = o[0] if o else None
+        if nid in npcs and add_spots('n%d' % nid, npc_points(nid)):
+            add_npc(nid)
+            out.append(('n', nid))
+    for o in as_list(obj[1] if len(obj) > 1 else None) or []:
+        o = as_list(o)
+        oid = o[0] if o else None
+        if oid in objects and add_spots('o%d' % oid, obj_points(oid)):
+            add_obj(oid)
+            out.append(('o', oid))
+    for o in as_list(obj[2] if len(obj) > 2 else None) or []:
+        o = as_list(o)
+        iid = o[0] if o else None
+        if iid not in items:
+            continue
+        irow = as_list(items[iid])
+        pts = []
+        for nid in ids(field(irow, I_NPCDROPS))[:20]:
+            pts += npc_points(nid)
+        for oid in ids(field(irow, I_OBJDROPS))[:20]:
+            pts += obj_points(oid)
+        if add_spots('i%d' % iid, pts):
+            add_item(iid)
+            out.append(('i', iid))
+    for o in as_list(obj[4] if len(obj) > 4 else None) or []:  # kill credit
+        o = as_list(o)
+        group = ids(o[0]) if o else []
+        base = o[1] if o and len(o) > 1 else None
+        pts = []
+        for nid in group:
+            pts += npc_points(nid)
+        if base in npcs and add_spots('n%d' % base, pts or npc_points(base)):
+            add_npc(base)
+            out.append(('n', base))
+    trig = as_list(field(row, TRIGGER))
+    if trig and len(trig) > 1 and trig[1]:
+        pts = raw_points(trig[1])
+        if add_spots('t%d' % qid, pts):
+            out.append(('t', qid, trig[0]))
+    return out
+
+
 quest_out = {}
 for qid in sorted(want):
     row = q(qid)
@@ -193,7 +319,7 @@ for qid in sorted(want):
         req=field(row, REQLVL) or 0, lvl=field(row, QLVL) or 0,
         dg=selected.get(qid),
         fa=faction_of(races),
-        rm=(int(races) & 0xFFFFFFFF) if races and not is_full_faction(races) else None,
+        rm=race_list(races),
         cm=field(row, CLASSES) or None,
         pre=[abs(x) for x in ids(field(row, PREGROUP)) if abs(x) in want],
         pre1=[abs(x) for x in ids(field(row, PRESINGLE)) if abs(x) in want],
@@ -201,6 +327,7 @@ for qid in sorted(want):
         sn=sn, so=so, si=si, fn=fn, fo=fo,
         rep=1 if (field(row, SPECIAL) or 0) & 1 else None,
         skill=1 if field(row, REQSKILL) else None,
+        obj=objectives_of(qid, row),
     )
 
 # pre1 lists may reference quests we dropped (no name) -> filter
@@ -269,11 +396,14 @@ for qid, d in sorted(quest_out.items()):
              'req=%d' % d['req'], 'lvl=%d' % d['lvl'],
              'dg=%d' % d['dg'] if d['dg'] else None,
              'fa="%s"' % d['fa'] if d['fa'] else None,
-             'rm=%d' % d['rm'] if d['rm'] else None,
+             'rm=%s' % larr(d['rm']) if d['rm'] else None,
              'cm=%d' % d['cm'] if d['cm'] else None]
     for k in ('pre', 'pre1', 'ex', 'sn', 'so', 'si', 'fn', 'fo'):
         if d[k]:
             parts.append('%s=%s' % (k, larr(d[k])))
+    if d['obj']:
+        parts.append('obj={%s}' % ','.join(
+            '{"t",%s}' % lstr(o[2]) if o[0] == 't' else '{"%s",%d}' % (o[0], o[1]) for o in d['obj']))
     if d['rep']:
         parts.append('rep=true')
     if d['skill']:
@@ -288,6 +418,10 @@ L.append('ns.Objects = {')
 for oid, (en, de, p) in sorted(obj_out.items()):
     L.append('[%d]={%s,%s,%s},' % (oid, lstr(en), lstr(de if de != en else None), lplace(p)))
 L.append('}')
+L.append('ns.Spots = {')
+for key, pts in sorted(spots_out.items()):
+    L.append('%s={%s},' % (key, ','.join('{%d,%s,%s}' % (m, lnum(x), lnum(y)) for m, x, y in pts)))
+L.append('}')
 L.append('ns.Items = {')
 for iid, (en, de) in sorted(item_out.items()):
     L.append('[%d]={%s,%s},' % (iid, lstr(en), lstr(de if de != en else None)))
@@ -298,5 +432,6 @@ with open(OUT, 'w', encoding='utf-8') as f:
 
 nd = sum(1 for d in quest_out.values() if d['dg'])
 nop = sum(1 for v in npc_out.values() if not v[2])
+print('spots=%d ' % len(spots_out), end='', file=sys.stderr)
 print('dungeons=%d dungeonQuests=%d prereqQuests=%d npcs=%d (no position: %d) objects=%d items=%d' % (
     len(dg_out), nd, len(quest_out) - nd, len(npc_out), nop, len(obj_out), len(item_out)), file=sys.stderr)

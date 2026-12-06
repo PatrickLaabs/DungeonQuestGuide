@@ -1,5 +1,5 @@
--- Route: führt nacheinander durch alle Abholungen (und fällige Abgaben von
--- Vorquests) eines Dungeons und endet am Dungeon-Eingang. Die Reihenfolge wird
+-- Route: führt nacheinander durch alle Abholungen, die Questziele von Quests
+-- im Log und fällige Abgaben von Vorquests eines Dungeons und endet am Dungeon-Eingang. Die Reihenfolge wird
 -- nach jeder angenommenen/abgegebenen Quest neu berechnet, so dass sich
 -- Questreihen automatisch fortsetzen.
 
@@ -83,29 +83,57 @@ local function AddStop(stops, byKey, kind, r, qid)
 	return true
 end
 
-local function Collect(aid)
+-- Ziel-Station: nächstgelegener Fundort (bevorzugt aktuelle Karte)
+local function AddObjectiveStop(stops, byKey, obj, qid, near)
+	if byKey[obj.key] or route.skipped[obj.key] then return true end
+	local best, bestD
+	for _, sp in ipairs(obj.spots) do
+		local cand = { m = sp[1], x = sp[2], y = sp[3], w = World(sp[1], sp[2], sp[3]) }
+		local d = Dist(near, cand)
+		if not bestD or d < bestD then best, bestD = cand, d end
+	end
+	if not best then return false end
+	local s = { key = obj.key, kind = "objective", name = obj.name, m = best.m, x = best.x, y = best.y,
+		w = best.w, quests = { qid } }
+	byKey[obj.key] = s
+	stops[#stops + 1] = s
+	return true
+end
+
+local function Collect(aid, near)
 	local stops, byKey, open, inside = {}, {}, {}, {}
 	local seen = {}
+	local function objectives(qid)
+		local any = false
+		for _, obj in ipairs(ns.OpenObjectives(qid)) do
+			if AddObjectiveStop(stops, byKey, obj, qid, near) then any = true end
+		end
+		return any
+	end
 	for _, e in ipairs(ns.Entries(aid)) do
-		if not e.ignored and not seen[e.step] then
-			seen[e.step] = true
-			local step, st = e.step, e.stepState
-			if st == "available" then
-				local r = ns.StartOf(step)
-				if r and r.dg then
-					inside[#inside + 1] = step
-				elseif not AddStop(stops, byKey, "pickup", r, step) then
-					open[#open + 1] = step
-				end
-			elseif st == "active" and step ~= e.id then
-				-- Vorquest im Log: fertig -> abgeben, sonst Ziele erledigen
-				local complete = C_QuestLog.IsComplete and C_QuestLog.IsComplete(step)
-				if complete then
-					if not AddStop(stops, byKey, "turnin", ns.FinishOf(step), step) then
-						open[#open + 1] = step
+		if not e.ignored then
+			for _, x in ipairs(e.steps or { { e.step, e.stepState } }) do
+				local step, st = x[1], x[2]
+				if not seen[step] then
+					seen[step] = true
+					if st == "available" then
+						local r = ns.StartOf(step)
+						if r and r.dg then
+							inside[#inside + 1] = step
+						elseif not AddStop(stops, byKey, "pickup", r, step) then
+							open[#open + 1] = step
+						end
+					elseif st == "active" then
+						local complete = C_QuestLog.IsComplete and C_QuestLog.IsComplete(step)
+						if complete then
+							-- fertige Dungeon-Quests gibst du nach dem Dungeon ab, Vorquests sofort
+							if step ~= e.id and not AddStop(stops, byKey, "turnin", ns.FinishOf(step), step) then
+								open[#open + 1] = step
+							end
+						elseif not objectives(step) and step ~= e.id then
+							open[#open + 1] = step
+						end
 					end
-				else
-					open[#open + 1] = step
 				end
 			end
 		end
@@ -192,6 +220,11 @@ function ns.StopText(s, short)
 	end
 	local names = {}
 	for _, q in ipairs(s.quests) do names[#names + 1] = ns.QuestName(q) end
+	if s.kind == "objective" then
+		local q = s.quests[1]
+		if short then return string.format("%s – %s (%s)", s.name, ns.MapName(s.m), ns.QuestName(q)) end
+		return string.format("%s – %s (%.0f, %.0f) " .. T("für", "for") .. " %s", s.name, ns.MapName(s.m), s.x, s.y, ns.QuestName(q))
+	end
 	local verb = s.kind == "turnin" and T("Abgeben", "Turn in") or T("Annehmen", "Pick up")
 	if short then
 		return string.format("%s – %s: %s", s.name, ns.MapName(s.m), table.concat(names, ", "))
@@ -229,9 +262,9 @@ end
 -- Neu berechnen (nach jeder Quest-Änderung aus Core aufgerufen)
 function ns.RouteUpdate(force)
 	if not route.aid then return end
-	local stops, open, inside = Collect(route.aid)
 	local pw, pm = PlayerWorld()
 	local start = { w = pw, m = pm }
+	local stops, open, inside = Collect(route.aid, start)
 	local goal = Entrance(route.aid)
 	route.stops = Optimize(start, stops, goal or start)
 	route.open, route.inside = open, inside
