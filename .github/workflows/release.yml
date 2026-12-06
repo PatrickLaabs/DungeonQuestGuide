@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version in TOC eintragen
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          sed -i "s/@project-version@/${VERSION}/" DungeonQuestGuide/DungeonQuestGuide.toc
+
+      # Dateiname mit "-forever" + release.json: so erkennen WoWDeck, WowUp
+      # und andere Addon-Manager, dass die ZIP für WoW Forever ist.
+      - name: ZIP und release.json bauen
+        run: |
+          ZIP="DungeonQuestGuide-${GITHUB_REF_NAME}-forever.zip"
+          INTERFACE=$(sed -n 's/^## Interface: *//p' DungeonQuestGuide/DungeonQuestGuide.toc | tr -d '\r')
+          zip -r "$ZIP" DungeonQuestGuide
+          cp "$ZIP" DungeonQuestGuide.zip
+          cat > release.json <<EOF
+          {
+            "releases": [
+              {
+                "name": "DungeonQuestGuide",
+                "version": "${GITHUB_REF_NAME}",
+                "filename": "${ZIP}",
+                "nolib": false,
+                "metadata": [
+                  { "flavor": "forever", "interface": ${INTERFACE} }
+                ]
+              }
+            ]
+          }
+          EOF
+          cat release.json
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - name: GitHub-Release erstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" \
+              "$ZIP" DungeonQuestGuide.zip release.json --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              "$ZIP" DungeonQuestGuide.zip release.json \
+              --title "DungeonQuestGuide ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi

@@ -1,0 +1,4 @@
+<Bindings>
+	<Binding name="CLICK DungeonQuestGuideToggle:LeftButton" header="DUNGEONQUESTGUIDE" category="ADDONS"></Binding>
+	<Binding name="CLICK DungeonQuestGuideNext:LeftButton" category="ADDONS"></Binding>
+</Bindings>

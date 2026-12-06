@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: DungeonQuestGuide
+## Notes: Welche Dungeon-Quests du wann und wo abholst: Questgeber, Stufe, Vorquests, Wegpunkte, Hinweis in der Nähe. Gamepad-tauglich (WoW Forever).
+## Author: Patrick Laabs
+## Version: @project-version@
+## SavedVariables: DungeonQuestGuideDB
+## OptionalDeps: TomTom, DungeonJournal
+
+Data.lua
+Core.lua
+UI.lua
