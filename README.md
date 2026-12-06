@@ -20,6 +20,12 @@ DungeonQuestGuide ist eigenständig und braucht DungeonJournal nicht. Beide lauf
   offene Abholungen. Ein Klick auf eine Zeile setzt den Wegpunkt. X hakt eine Quest ab (ausblenden).
 - **Hinweis in der Nähe:** kommst du an einem Questgeber für einen Dungeon deiner Stufe
   (oder den angepinnten) vorbei, gibt es eine Raidwarnung und einen Chat-Hinweis (Standard: 40 m).
+- **Route durch alle Quests:** Start (oder der Button „Route starten“) führt dich Station für Station
+  durch alle Abholungen eines Dungeons und durch fällige Abgaben von Vorquests, am Ende zum
+  Dungeon-Eingang. Die Reihenfolge ist auf kurze Wege optimiert (Weltkoordinaten, nächster Nachbar
+  plus 2-opt, Kontinentwechsel werden bestraft). Nach jeder angenommenen oder abgegebenen Quest
+  wird neu geplant, so dass Questreihen automatisch weitergehen. Der Wegpunkt springt selbst zur
+  nächsten Station, der Tracker zeigt die Stationen der Reihe nach. Betrittst du den Dungeon, endet die Route.
 - **Lernt mit:** sprichst du mit einem Questgeber, merkt sich das Addon dessen tatsächliche Position.
   Damit werden falsche Koordinaten aus den Daten automatisch korrigiert.
 
@@ -33,6 +39,7 @@ DungeonQuestGuide ist eigenständig und braucht DungeonJournal nicht. Beide lauf
 | Y | Dungeon im Tracker anpinnen |
 | LB / RB | vorheriger / nächster Dungeon |
 | Steuerkreuz links/rechts | nur offene / alle Quests |
+| Start | Route durch alle Quests des Dungeons starten/beenden |
 | B | schließen |
 
 Das Fenster öffnet sich nur außerhalb des Kampfes und schließt sich beim Pull automatisch.
@@ -42,6 +49,8 @@ Tasten zum Öffnen belegen: Spielmenü → Tastenbelegung → AddOns → Dungeon
 ```
 /dqg bind fenster SHIFT-PADBACK
 /dqg bind naechster SHIFT-PADFORWARD
+/dqg bind route SHIFT-PAD4
+/dqg bind skip SHIFT-PAD3
 ```
 
 `naechster` setzt einen Wegpunkt zum nächstgelegenen offenen Questgeber des angepinnten Dungeons.
@@ -51,6 +60,8 @@ Tasten zum Öffnen belegen: Spielmenü → Tastenbelegung → AddOns → Dungeon
 ```
 /dqg                 Fenster öffnen/schließen
 /dqg next            Wegpunkt zum nächsten Questgeber
+/dqg route [Name]    Route starten/beenden (/dqg route stop)
+/dqg skip            Route: aktuelle Station überspringen
 /dqg pin [Name]      Dungeon anpinnen (ohne Name: der gerade angezeigte)
 /dqg unpin
 /dqg tracker on|off

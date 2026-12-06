@@ -552,6 +552,7 @@ function ns.Invalidate()
 	C_Timer.After(0.3, function()
 		pending = false
 		RefreshPlayer()
+		if ns.RouteUpdate then ns.RouteUpdate() end
 		if ns.RefreshUI then ns.RefreshUI() end
 	end)
 end
@@ -601,6 +602,7 @@ ev:SetScript("OnEvent", function(self, event, ...)
 		end
 		if ns.InitUI then ns.InitUI() end
 		ns.ApplyBindings()
+		if ns.RouteResume then ns.RouteResume() end
 		C_Timer.NewTicker(2, function()
 			local ok, err = pcall(CheckNearby)
 			if not ok then ns.lastError = err end
@@ -633,12 +635,14 @@ end)
 local HELP = [[
 /dqg – Fenster öffnen/schließen
 /dqg next – Wegpunkt zum nächsten Questgeber (angepinnter Dungeon)
+/dqg route [Name] – Route durch alle Abholungen eines Dungeons starten/beenden
+/dqg skip – Route: aktuelle Station überspringen
 /dqg pin [Name] | unpin – Dungeon im Tracker anzeigen
 /dqg tracker on|off – Tracker ein/aus
 /dqg alerts on|off – Hinweis in der Nähe von Questgebern
 /dqg range ZAHL – Entfernung für den Hinweis (Standard 40)
 /dqg bind AKTION TASTE – z. B. /dqg bind fenster SHIFT-PADBACK
-   Aktionen: fenster, naechster
+   Aktionen: fenster, naechster, route, skip
 /dqg unbind AKTION | /dqg binds
 /dqg here – deine aktuelle Karten-ID und Position (zum Melden falscher Koordinaten)
 /dqg reset – alles zurücksetzen]]
@@ -662,6 +666,10 @@ SlashCmdList.DUNGEONQUESTGUIDE = function(msg)
 		ns.ToggleWindow()
 	elseif cmd == "next" then
 		ns.WaypointNearest()
+	elseif cmd == "route" then
+		if rest:lower() == "stop" then ns.RouteStop() else ns.RouteToggle(FindDungeon(rest)) end
+	elseif cmd == "skip" then
+		ns.RouteSkip()
 	elseif cmd == "pin" then
 		local aid = FindDungeon(rest) or ns.current
 		if aid then
