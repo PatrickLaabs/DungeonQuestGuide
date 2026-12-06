@@ -95,8 +95,15 @@ Vorquests, deutsche Namen). Die Datei nicht von Hand bearbeiten, sondern neu erz
 
 ```
 git clone --depth 1 https://github.com/Questie/QuestieDB /tmp/QuestieDB
-python3 -I tools/extract.py /tmp/QuestieDB DungeonQuestGuide/Data.lua
+git clone --depth 1 https://github.com/Questie/Questie /tmp/Questie
+python3 -I tools/extract.py /tmp/QuestieDB /tmp/Questie DungeonQuestGuide/Data.lua
 ```
+
+Nur Quests, die es auf WoW Forever gibt: Questies Quest-Blacklist
+(`Database/Corrections/QuestieQuestBlacklist.lua`) wird mit den Forever-Einstellungen
+ausgewertet (`Questie.IsForever = true`, Era-Inhalte, kein SoD). Damit fallen
+Season-of-Discovery-Quests, entfernte Quests und Duplikate heraus. Auch diese Datei wird
+nur als Daten gelesen, nicht ausgeführt.
 
 Das Skript wendet dabei die statischen Forever-Korrekturen von QuestieDB an
 (legacy → generated delta-base → traces → authored fixes), ohne Code aus QuestieDB auszuführen:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build DungeonQuestGuide/Data.lua from a QuestieDB checkout (Forever data).
 
-Usage: python3 -I tools/extract.py /path/to/QuestieDB DungeonQuestGuide/Data.lua
+Usage: python3 -I tools/extract.py /path/to/QuestieDB /path/to/Questie DungeonQuestGuide/Data.lua
 
-QuestieDB data is used under GPLv3 (see QuestieDB LICENSE.md).
+QuestieDB data and Questie's quest blacklist are used under GPLv3.
 """
 import os
 import sys
@@ -11,9 +11,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from luaparse import parse_return_block, as_list, Parser  # noqa: E402
 import corrections  # noqa: E402
+import blacklist  # noqa: E402
 
 QDB = sys.argv[1]
-OUT = sys.argv[2]
+QUESTIE = sys.argv[2]
+OUT = sys.argv[3]
 
 
 def read(rel):
@@ -85,6 +87,13 @@ def field(row, i):
 def ids(t):
     return [x for x in (as_list(t) or []) if x is not None]
 
+
+# --- drop quests that are not on Forever (SoD-only, removed, duplicates, ...) --
+not_on_forever = blacklist.load(os.path.join(QUESTIE, 'Database/Corrections/QuestieQuestBlacklist.lua'))
+dropped = [x for x in quests if x in not_on_forever]
+for x in dropped:
+    del quests[x]
+print('removed %d quests not available on Forever (Questie blacklist)' % len(dropped), file=sys.stderr)
 
 # --- select dungeon quests -------------------------------------------------
 selected = {}
