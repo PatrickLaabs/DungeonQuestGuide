@@ -11,6 +11,11 @@ DungeonQuestGuide ist eigenständig und braucht DungeonJournal nicht. Beide lauf
 - **Alle Dungeons inklusive der neuen von WoW Forever** (z. B. Hall of Thanes, Ruins of Lordaeron,
   Excavation Site: Wetlands, City of Dalaran, The Drowned City, Krol'dok Stronghold, Alcaz Prison,
   Blackmaw Hold).
+- **Übersicht „Alle Dungeons“** (erster Eintrag der Dungeon-Auswahl): alle Dungeon-Quests in
+  deinem Stufenbereich (Standard: 3 Stufen darunter bis 3 darüber, mit LT/RT oder
+  `/dqg stufen 3 5` einstellbar), mit Dungeon-Namen an jeder Quest. Start erzeugt daraus eine
+  **übergreifende Route**: alle Questgeber, Questziele und Abgaben aller passenden Dungeons in einer
+  optimierten Reihenfolge, ohne festes Ziel am Ende.
 - **Liste pro Dungeon**: alle Quests des Dungeons, sortiert nach „jetzt abholbar“, „im Questlog“,
   „Vorquest fehlt“ und „Stufe zu niedrig“. Erledigte und für deine Fraktion, Rasse oder Klasse
   unpassende Quests werden ausgeblendet.
@@ -36,6 +41,10 @@ DungeonQuestGuide ist eigenständig und braucht DungeonJournal nicht. Beide lauf
 
 ## Steuerung (Gamepad)
 
+Unten im Fenster zeigt eine Legende die Tasten als Symbole (die Gamepad-Grafiken des Spiels,
+sonst selbst gezeichnete A/B/X/Y-Knöpfe, Steuerkreuz, Schulter- und Menütasten) sowie die
+Statussymbole. Maus-Hinweise erscheinen als Tooltip über der Legende.
+
 | Taste | Aktion |
 |---|---|
 | Steuerkreuz hoch/runter | Quest auswählen |
@@ -44,7 +53,8 @@ DungeonQuestGuide ist eigenständig und braucht DungeonJournal nicht. Beide lauf
 | Y | Dungeon im Tracker anpinnen |
 | LB / RB | vorheriger / nächster Dungeon |
 | Steuerkreuz links/rechts | nur offene / alle Quests |
-| Start | Route durch alle Quests des Dungeons starten/beenden |
+| Start | Route durch alle Quests des Dungeons (bzw. aller Dungeons deiner Stufe) starten/beenden |
+| LT / RT | Stufenbereich der Übersicht kleiner / größer |
 | B | schließen |
 
 Das Fenster öffnet sich nur außerhalb des Kampfes und schließt sich beim Pull automatisch.
@@ -66,6 +76,8 @@ Tasten zum Öffnen belegen: Spielmenü → Tastenbelegung → AddOns → Dungeon
 /dqg                 Fenster öffnen/schließen
 /dqg next            Wegpunkt zum nächsten Questgeber
 /dqg route [Name]    Route starten/beenden (/dqg route stop)
+/dqg route alle      Route durch alle Dungeon-Quests deines Stufenbereichs
+/dqg stufen 3 5      Stufenbereich der Übersicht (3 darunter, 5 darüber)
 /dqg skip            Route: aktuelle Station überspringen
 /dqg pin [Name]      Dungeon anpinnen (ohne Name: der gerade angezeigte)
 /dqg unpin

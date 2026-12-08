@@ -22,6 +22,8 @@ local DEFAULTS = {
 	alerts = true,     -- Hinweis in der Nähe von Questgebern
 	alertRange = 40,   -- Meter (Yards)
 	tracker = true,
+	levelBelow = 3,    -- Übersicht "Alle Dungeons": Quests ab Stufe (deine − levelBelow)
+	levelAbove = 3,    -- … bis Stufe (deine + levelAbove)
 	binds = {},
 	scale = 1,
 	pos = {},
@@ -63,7 +65,19 @@ local function EntityName(e)
 	return (isDE and e[2]) or e[1]
 end
 
+-- Stufenbereich der Übersicht "Alle Dungeons für deine Stufe"
+function ns.LevelWindow()
+	local lvl = ns.player.level or UnitLevel("player") or 1
+	local below = ns.db and ns.db.levelBelow or 3
+	local above = ns.db and ns.db.levelAbove or 3
+	return math.max(1, lvl - below), lvl + above
+end
+
 function ns.DungeonName(aid)
+	if aid == 0 then
+		local lo, hi = ns.LevelWindow()
+		return string.format(isDE and "Alle Dungeons (Stufe %d–%d)" or "All dungeons (level %d–%d)", lo, hi)
+	end
 	if C_Map.GetAreaInfo then
 		local ok, n = pcall(C_Map.GetAreaInfo, aid)
 		if ok and type(n) == "string" and n ~= "" then return n end
@@ -393,9 +407,34 @@ local ORDER = { available = 1, active = 2, prereq = 3, level = 4 }
 local entryCache = {}
 
 -- Liefert Liste von {id, state, step, stepState, ignored}
+local function SortEntries(list)
+	table.sort(list, function(a, b)
+		if a.rank ~= b.rank then return a.rank < b.rank end
+		local qa, qb = ns.Quests[a.id], ns.Quests[b.id]
+		if qa.req ~= qb.req then return qa.req < qb.req end
+		return a.id < b.id
+	end)
+end
+
 function ns.Entries(aid)
 	if entryCache[aid] then return entryCache[aid] end
 	local list = {}
+	if aid == 0 then
+		-- Übersicht: alle Dungeon-Quests (ohne Schlachtzüge) in deinem Stufenbereich
+		local lo, hi = ns.LevelWindow()
+		for _, a in ipairs(ns.DungeonOrder) do
+			local d = ns.Dungeons[a]
+			if not d.all and not d.raid then
+				for _, e in ipairs(ns.Entries(a)) do
+					local q = ns.Quests[e.id]
+					if q.lvl >= lo and q.lvl <= hi then list[#list + 1] = e end
+				end
+			end
+		end
+		SortEntries(list)
+		entryCache[aid] = list
+		return list
+	end
 	for id, q in pairs(ns.Quests) do
 		if q.dg == aid then
 			local s = Status(id)
@@ -407,7 +446,7 @@ function ns.Entries(aid)
 					local r = (x[2] == "available" and 1) or (x[2] == "active" and 2) or 3
 					if r < best then step, st, best = x[1], x[2], r end
 				end
-				local e = { id = id, state = s, step = step or id, stepState = st or s, steps = steps,
+				local e = { id = id, dg = aid, state = s, step = step or id, stepState = st or s, steps = steps,
 					ignored = ns.db.ignored[id] and true or false }
 				-- Für die Sortierung zählt, was du jetzt tun kannst
 				e.rank = (e.ignored and 10 or 0) + (ORDER[e.stepState] or 5)
@@ -415,12 +454,7 @@ function ns.Entries(aid)
 			end
 		end
 	end
-	table.sort(list, function(a, b)
-		if a.rank ~= b.rank then return a.rank < b.rank end
-		local qa, qb = ns.Quests[a.id], ns.Quests[b.id]
-		if qa.req ~= qb.req then return qa.req < qb.req end
-		return a.id < b.id
-	end)
+	SortEntries(list)
 	entryCache[aid] = list
 	return list
 end
@@ -437,6 +471,9 @@ function ns.Counts(aid)
 	return pick, active
 end
 
+-- Pseudo-Dungeon 0: alle Dungeons für deine Stufe
+ns.Dungeons[0] = { en = "All dungeons", all = true, lo = 0, hi = 0, alt = {}, ent = {} }
+
 ns.DungeonOrder = {}
 for aid in pairs(ns.Dungeons) do ns.DungeonOrder[#ns.DungeonOrder + 1] = aid end
 table.sort(ns.DungeonOrder, function(a, b)
@@ -452,7 +489,7 @@ function ns.SuggestDungeon()
 	local best
 	for _, aid in ipairs(ns.DungeonOrder) do
 		local d = ns.Dungeons[aid]
-		if not d.raid and d.lo <= player.level + 2 and #ns.Entries(aid) > 0 then
+		if not d.raid and not d.all and d.lo <= player.level + 2 and #ns.Entries(aid) > 0 then
 			best = aid
 		end
 	end
@@ -556,8 +593,8 @@ local function BuildTargets()
 	targets = {}
 	for _, aid in ipairs(ns.DungeonOrder) do
 		local d = ns.Dungeons[aid]
-		local relevant = aid == ns.db.pinned
-			or (not d.raid and player.level + 6 >= d.lo and player.level <= d.hi + 4)
+		local relevant = not d.all and (aid == ns.db.pinned
+			or (not d.raid and player.level + 6 >= d.lo and player.level <= d.hi + 4))
 		if relevant then
 			for _, e in ipairs(ns.Entries(aid)) do
 				if not e.ignored and e.stepState == "available" then
@@ -737,6 +774,8 @@ local HELP = [[
 /dqg – Fenster öffnen/schließen
 /dqg next – Wegpunkt zum nächsten Questgeber (angepinnter Dungeon)
 /dqg route [Name] – Route durch alle Abholungen eines Dungeons starten/beenden
+/dqg route alle – Route durch alle Dungeon-Quests deines Stufenbereichs
+/dqg stufen UNTEN [OBEN] – Stufenbereich der Übersicht, z. B. /dqg stufen 3 5
 /dqg skip – Route: aktuelle Station überspringen
 /dqg pin [Name] | unpin – Dungeon im Tracker anzeigen
 /dqg tracker on|off – Tracker ein/aus
@@ -751,6 +790,7 @@ local HELP = [[
 local function FindDungeon(text)
 	text = (text or ""):lower()
 	if text == "" then return nil end
+	if text == "alle" or text == "all" then return 0 end
 	for _, aid in ipairs(ns.DungeonOrder) do
 		if ns.DungeonName(aid):lower():find(text, 1, true) or ns.Dungeons[aid].en:lower():find(text, 1, true) then
 			return aid
@@ -771,6 +811,16 @@ SlashCmdList.DUNGEONQUESTGUIDE = function(msg)
 		if rest:lower() == "stop" then ns.RouteStop() else ns.RouteToggle(FindDungeon(rest)) end
 	elseif cmd == "skip" then
 		ns.RouteSkip()
+	elseif cmd == "stufen" or cmd == "levels" then
+		local a, b = rest:match("^(%d+)%s*[-–]?%s*(%d*)$")
+		a, b = tonumber(a), tonumber(b)
+		if a then
+			ns.db.levelBelow = a
+			ns.db.levelAbove = b or a
+		end
+		local lo, hi = ns.LevelWindow()
+		ns.Print(string.format("Übersicht: Stufe %d–%d (%d darunter, %d darüber)", lo, hi, ns.db.levelBelow, ns.db.levelAbove))
+		ns.Invalidate()
 	elseif cmd == "pin" then
 		local aid = FindDungeon(rest) or ns.current
 		if aid then

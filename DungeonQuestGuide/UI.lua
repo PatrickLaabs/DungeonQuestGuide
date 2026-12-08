@@ -13,6 +13,7 @@ local ICON = {
 	done      = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t",
 	ignored   = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t",
 }
+ns.STATUS_ICON = ICON
 local COLOR = {
 	available = "|cffffd100", active = "|cff40ff40", prereq = "|cffff9933",
 	level = "|cff9d9d9d", done = "|cff808080", ignored = "|cff808080",
@@ -69,7 +70,9 @@ end
 local function RowTitle(e)
 	local key = e.ignored and "ignored" or e.stepState
 	local q = ns.Quests[e.id]
-	return ICON[key] .. " " .. COLOR[key] .. ns.QuestName(e.id) .. "|r" .. LevelText(q)
+	local where = ""
+	if ns.current == 0 and e.dg then where = " |cff66ccff" .. ns.DungeonName(e.dg) .. "|r" end
+	return ICON[key] .. " " .. COLOR[key] .. ns.QuestName(e.id) .. "|r" .. LevelText(q) .. where
 end
 
 ------------------------------------------------------------------------
@@ -78,7 +81,7 @@ end
 
 local frame = CreateFrame("Frame", "DungeonQuestGuideFrame", UIParent, "BackdropTemplate")
 frame:SetFrameStrata("DIALOG")
-frame:SetSize(W, PAD * 2 + 56 + ROWS * ROWH + 142)
+frame:SetSize(W, PAD * 2 + 56 + ROWS * ROWH + 170)
 frame:SetPoint("CENTER")
 frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
 frame:SetBackdropColor(0.05, 0.05, 0.08, 0.94)
@@ -119,7 +122,7 @@ nextBtn:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
 nextBtn:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down")
 local routeBtn = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 routeBtn:SetSize(120, 20)
-routeBtn:SetPoint("BOTTOMRIGHT", -PAD, PAD + 44)
+routeBtn:SetPoint("BOTTOMRIGHT", -PAD, PAD + 72)
 routeBtn:SetScript("OnClick", function() ns.RouteToggle(ns.current) ns.RefreshUI() end)
 frame.routeBtn = routeBtn
 frame.dungeon = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
@@ -178,13 +181,8 @@ frame.chain:SetJustifyH("LEFT")
 frame.chain:SetJustifyV("TOP")
 frame.chain:SetHeight(64)
 
-frame.hint = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-frame.hint:SetPoint("BOTTOMLEFT", PAD, PAD)
-frame.hint:SetPoint("RIGHT", -PAD, 0)
-frame.hint:SetJustifyH("LEFT")
-frame.hint:SetText(T(
-	"Start: Route durch alle Quests   Steuerkreuz hoch/runter: Auswahl   A: Wegpunkt\nX: abhaken   Y: im Tracker anpinnen   LB/RB: Dungeon   links/rechts: alle/offene   B: schließen\nMaus: Linksklick Wegpunkt, Rechtsklick abhaken, Mausrad blättern",
-	"Start: route through all quests   D-pad up/down: select   A: waypoint\nX: check off   Y: pin to tracker   LB/RB: dungeon   left/right: all/open   B: close\nMouse: left-click waypoint, right-click check off, wheel scrolls"))
+frame.legend = ns.CreateLegend(frame, W - PAD * 2)
+frame.legend:SetPoint("BOTTOMLEFT", PAD, PAD)
 
 frame:EnableMouseWheel(true)
 frame:SetScript("OnMouseWheel", function(_, delta)
@@ -240,7 +238,11 @@ local function UpdateWindow()
 	local routing = ns.route.aid == aid
 	if routing then pin = " |cff40ff40[" .. T("Route läuft", "route active") .. "]|r" end
 	frame.routeBtn:SetText(routing and T("Route beenden", "Stop route") or T("Route starten", "Start route"))
-	frame.dungeon:SetText(string.format("%s |cff9d9d9d(%d–%d)|r%s", ns.DungeonName(aid), d.lo, d.hi, pin))
+	if d.all then
+		frame.dungeon:SetText(ns.DungeonName(aid) .. pin)
+	else
+		frame.dungeon:SetText(string.format("%s |cff9d9d9d(%d–%d)|r%s", ns.DungeonName(aid), d.lo, d.hi, pin))
+	end
 	local pick, active = ns.Counts(aid)
 	frame.counts:SetText(string.format(T("%d abholbar · %d im Log · %s", "%d to pick up · %d in log · %s"),
 		pick, active, ns.db.onlyOpen and T("nur offene", "open only") or T("alle", "all")))
@@ -308,6 +310,7 @@ local NAV_KEYS = {
 	PADDUP = "Up", PADDDOWN = "Down", PADDLEFT = "Filter", PADDRIGHT = "Filter",
 	PAD1 = "Waypoint", PAD2 = "Close", PAD3 = "Ignore", PAD4 = "Pin",
 	PADLSHOULDER = "Prev", PADRSHOULDER = "Next", PADFORWARD = "Route", R = "Route",
+	PADLTRIGGER = "Narrow", PADRTRIGGER = "Widen", PAGEDOWN = "Narrow", PAGEUP = "Widen",
 	UP = "Up", DOWN = "Down", LEFT = "Prev", RIGHT = "Next",
 	ENTER = "Waypoint", SPACE = "Ignore", BACKSPACE = "Close", TAB = "Filter",
 }
@@ -363,6 +366,11 @@ nav:SetScript("OnClick", function(_, action)
 		if list[state.sel] then ns.ToggleIgnore(list[state.sel]) end
 	elseif action == "Pin" then
 		TogglePin()
+	elseif action == "Narrow" or action == "Widen" then
+		local dlt = action == "Widen" and 1 or -1
+		ns.db.levelBelow = math.max(0, math.min(10, ns.db.levelBelow + dlt))
+		ns.db.levelAbove = math.max(0, math.min(10, ns.db.levelAbove + dlt))
+		ns.Invalidate()
 	elseif action == "Route" then
 		ns.RouteToggle(ns.current)
 		UpdateWindow()
@@ -483,6 +491,7 @@ local function UpdateTracker()
 	for i = 1, TROWS do trows[i].stop = nil end
 	local aid = ns.db.pinned
 	if not ns.db.tracker or not aid or not ns.Dungeons[aid] then tracker:Hide() return end
+	-- (aid 0 = alle Dungeons deiner Stufe)
 	tracker.head.text:SetText(ns.DungeonName(aid))
 	local n = 0
 	local seen = {}

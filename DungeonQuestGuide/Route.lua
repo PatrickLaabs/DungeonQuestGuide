@@ -53,8 +53,11 @@ local function PlayerWorld()
 	return World(m, x * 100, y * 100), m
 end
 
+local OPEN_END = { openEnd = true } -- Route ohne festes Ziel
+
 local function Dist(a, b)
 	if not a or not b then return NOPOS end
+	if a.openEnd or b.openEnd then return 0 end
 	if a.w and b.w then
 		if a.w[1] ~= b.w[1] then return BOAT end
 		local dx, dy = a.w[2] - b.w[2], a.w[3] - b.w[3]
@@ -235,7 +238,19 @@ end
 
 local function Guide(force)
 	local s = route.stops[1]
-	if not s then return end
+	if not s then
+		if route.aid == 0 then
+			ns.Print(T("Alle Dungeon-Quests deines Stufenbereichs sind eingesammelt.",
+				"All dungeon quests in your level range are collected."))
+			if #route.open > 0 then
+				local t = {}
+				for _, q in ipairs(route.open) do t[#t + 1] = ns.QuestName(q) end
+				ns.Print(T("Ohne Ortsangabe noch offen: ", "Still open, no location: ") .. table.concat(t, ", "))
+			end
+			ns.RouteStop(true)
+		end
+		return
+	end
 	if not force and s.key == route.currentKey then return end
 	route.currentKey = s.key
 	ns.SetWaypoint(s.m, s.x, s.y, s.name)
@@ -266,7 +281,7 @@ function ns.RouteUpdate(force)
 	local start = { w = pw, m = pm }
 	local stops, open, inside = Collect(route.aid, start)
 	local goal = Entrance(route.aid)
-	route.stops = Optimize(start, stops, goal or start)
+	route.stops = Optimize(start, stops, goal or OPEN_END)
 	route.open, route.inside = open, inside
 	if goal then route.stops[#route.stops + 1] = goal end
 	Guide(force)
