@@ -9,5 +9,6 @@
 Data.lua
 Core.lua
 Route.lua
+Arrow.lua
 Legend.lua
 UI.lua

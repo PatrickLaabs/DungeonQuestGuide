@@ -36,6 +36,9 @@ DungeonQuestGuide ist eigenständig und braucht DungeonJournal nicht. Beide lauf
   plus 2-opt, Kontinentwechsel werden bestraft). Nach jeder angenommenen oder abgegebenen Quest
   wird neu geplant, so dass Questreihen automatisch weitergehen. Der Wegpunkt springt selbst zur
   nächsten Station, der Tracker zeigt die Stationen der Reihe nach. Betrittst du den Dungeon, endet die Route.
+- **Navigationspfeil** (ohne TomTom): zeigt Richtung und Entfernung zum aktuellen Wegpunkt bzw. zur
+  nächsten Route-Station; grün = geradeaus, rot = falsche Richtung, Haken = angekommen.
+  Verschiebbar, Rechtsklick blendet ihn aus, `/dqg pfeil aus` schaltet ihn ab. In Dungeons ausgeblendet.
 - **Lernt mit:** sprichst du mit einem Questgeber, merkt sich das Addon dessen tatsächliche Position.
   Damit werden falsche Koordinaten aus den Daten automatisch korrigiert.
 
@@ -82,6 +85,7 @@ Tasten zum Öffnen belegen: Spielmenü → Tastenbelegung → AddOns → Dungeon
 /dqg pin [Name]      Dungeon anpinnen (ohne Name: der gerade angezeigte)
 /dqg unpin
 /dqg tracker on|off
+/dqg pfeil an|aus    Navigationspfeil
 /dqg alerts on|off   Hinweis in der Nähe
 /dqg range ZAHL      Entfernung für den Hinweis
 /dqg here            aktuelle Karten-ID und Position (für Fehlermeldungen)

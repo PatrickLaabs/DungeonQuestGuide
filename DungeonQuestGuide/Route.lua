@@ -305,6 +305,7 @@ function ns.RouteStop(silent)
 	route.aid, route.stops, route.currentKey = nil, {}, nil
 	ns.db.route = nil
 	if C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
+	if ns.ClearArrow then ns.ClearArrow() end
 	if not silent then ns.Print(T("Route beendet.", "Route stopped.")) end
 	if ns.RefreshUI then ns.RefreshUI() end
 end

@@ -22,6 +22,7 @@ local DEFAULTS = {
 	alerts = true,     -- Hinweis in der Nähe von Questgebern
 	alertRange = 40,   -- Meter (Yards)
 	tracker = true,
+	arrow = true,      -- eigener Navigationspfeil
 	levelBelow = 3,    -- Übersicht "Alle Dungeons": Quests ab Stufe (deine − levelBelow)
 	levelAbove = 3,    -- … bis Stufe (deine + levelAbove)
 	binds = {},
@@ -517,6 +518,10 @@ function ns.SetWaypoint(m, x, y, title)
 		end)
 		set = set or ok
 	end
+	if ns.ArrowTo then
+		ns.ArrowTo(m, x, y, title)
+		set = set or ns.db.arrow ~= false
+	end
 	ns.Print(string.format("%s %s (%.1f, %.1f)%s", isDE and "Wegpunkt:" or "Waypoint:", title or "",
 		x, y, set and "" or (isDE and " – bitte manuell setzen" or " – set it manually")))
 	return set
@@ -739,6 +744,7 @@ ev:SetScript("OnEvent", function(self, event, ...)
 			self:RegisterEvent(e)
 		end
 		if ns.InitUI then ns.InitUI() end
+		if ns.InitArrow then ns.InitArrow() end
 		ns.ApplyBindings()
 		if ns.RouteResume then ns.RouteResume() end
 		C_Timer.NewTicker(2, function()
@@ -779,6 +785,7 @@ local HELP = [[
 /dqg skip – Route: aktuelle Station überspringen
 /dqg pin [Name] | unpin – Dungeon im Tracker anzeigen
 /dqg tracker on|off – Tracker ein/aus
+/dqg pfeil an|aus – Navigationspfeil zum Wegpunkt
 /dqg alerts on|off – Hinweis in der Nähe von Questgebern
 /dqg range ZAHL – Entfernung für den Hinweis (Standard 40)
 /dqg bind AKTION TASTE – z. B. /dqg bind fenster SHIFT-PADBACK
@@ -834,6 +841,10 @@ SlashCmdList.DUNGEONQUESTGUIDE = function(msg)
 	elseif cmd == "tracker" then
 		ns.db.tracker = rest:lower() ~= "off"
 		ns.Invalidate()
+	elseif cmd == "pfeil" or cmd == "arrow" then
+		ns.db.arrow = rest:lower() ~= "off" and rest:lower() ~= "aus"
+		if not ns.db.arrow and ns.ClearArrow then ns.ClearArrow() end
+		ns.Print("Navigationspfeil " .. (ns.db.arrow and "an" or "aus"))
 	elseif cmd == "alerts" then
 		ns.db.alerts = rest:lower() ~= "off"
 		ns.Print("Hinweise " .. (ns.db.alerts and "an" or "aus"))
