@@ -76,6 +76,23 @@ for aid, d in dungeons.items():
         dungeon_of_area[alt] = aid
 
 
+# QuestieDB sometimes sorts a dungeon's quests under a newer area ID than the one
+# in dungeons.lua (e.g. The Shaper's Terrace 16667 -> 16985). Treat every area
+# whose name equals a dungeon's name as part of that dungeon.
+import re as _re
+_by_name = {}
+alias_areas = set()
+for aid in list(dungeon_of_area):
+    if dungeon_of_area[aid] == aid and dungeons[aid].get(1):
+        _by_name[dungeons[aid][1].lower()] = aid
+for m in _re.finditer(r'\[(\d+)\]\s*=\s*\d+,\s*--\s*(.+?)\s*->', read('support/Forever/Zones/areaIdToUiMapId.lua')):
+    area, name = int(m.group(1)), m.group(2).lower()
+    if name in _by_name and area not in dungeon_of_area and _by_name[name] >= 15000:  # only Forever dungeons
+        dungeon_of_area[area] = _by_name[name]
+        alias_areas.add(area)
+        print('  area %d (%s) -> dungeon %d' % (area, m.group(2), _by_name[name]), file=sys.stderr)
+
+
 def q(qid):
     return as_list(quests.get(qid)) if qid in quests else None
 
@@ -101,6 +118,10 @@ for qid, raw in quests.items():
     row = as_list(raw)
     z = field(row, ZONE)
     if z in dungeon_of_area:
+        # name-matched areas (see above) can also hold old non-dungeon quests,
+        # e.g. Timbermaw quests in area 1216 = Blackmaw Hold: only take Forever's own quests there
+        if z in alias_areas and qid < 90000:
+            continue
         selected[qid] = dungeon_of_area[z]
 
 # add prerequisite quests (recursively), not dungeon-bound themselves

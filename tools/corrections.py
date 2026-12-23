@@ -157,6 +157,12 @@ def _returned_table(text):
         elif c in '"\'':
             in_str, quote = True, c
         elif c == '-' and text.startswith('--', i):
+            m = re.match(r'--\[(=*)\[', text[i:i + 16])
+            if m:  # block comment --[[ ... ]] / --[=[ ... ]=]
+                close = ']' + m.group(1) + ']'
+                j = text.find(close, i + m.end())
+                i = j + len(close) if j > 0 else len(text)
+                continue
             j = text.find('\n', i)
             i = j if j > 0 else len(text)
             continue
